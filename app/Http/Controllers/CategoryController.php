@@ -3,7 +3,10 @@
 namespace App\Http\Controllers;
 
 use App\Models\Category;
+use DB;
 use Illuminate\Http\Request;
+use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 
 class CategoryController extends Controller
 {
@@ -20,7 +23,7 @@ class CategoryController extends Controller
      */
     public function create()
     {
-        //
+        return view('admin.categories.create');
     }
 
     /**
@@ -28,7 +31,33 @@ class CategoryController extends Controller
      */
     public function store(Request $request)
     {
-        //
+        $validated = $request->validate([
+            'name' => 'required|string|max:255',
+            'icon' => 'required|mimes:png,jpg,jpeg,svg|max:2048',
+        ]);
+
+        DB::beginTransaction();
+
+        try {
+            $validated['slug'] = Str::slug($request->name);
+            if ($request->hasFile('icon')) {
+                $icon = $request->file('icon');
+                $iconName = $validated['slug'] . time() . '.' . $icon->getClientOriginalExtension();
+                $iconPath = $icon->storeAs('category_icons', $iconName, 'public');
+                $validated['icon'] = $iconPath;
+            }
+
+            Category::create($validated);
+
+            DB::commit();
+            return redirect()->route('admin.categories.index')->with('status', 'category-created');
+        } catch (\Exception $e) {
+            DB::rollBack();
+            $error = ValidationException::withMessages([
+                'system_error' => ['System error: ' . $e->getMessage()],
+            ]);
+            throw $error;
+        }
     }
 
     /**
